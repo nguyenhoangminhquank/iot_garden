@@ -35,6 +35,11 @@ LOCAL_PUMP_SEC = 20        # mỗi lượt tưới cục bộ
 LOCAL_COOLDOWN_SEC = 60    # nghỉ giữa hai lượt tưới cục bộ để đất kịp ngấm
 ACK_TIMEOUT_SEC = 2.0      # chờ Bridge xác nhận lệnh
 
+FAN_HYST = 3.0
+LAMP_HYST = 15.0
+STATE_FILE = ROOT / "gateway" / "state.json"
+THRESHOLD_KEYS = ("soil_min", "temp_max", "light_min")
+
 log = logging.getLogger("gateway")
 
 
@@ -65,6 +70,11 @@ def make_client(client_id: str) -> mqtt.Client:
     except AttributeError:  # paho-mqtt 1.x
         return mqtt.Client(client_id=client_id)
 
+def parse_on(params) -> bool:
+    """RPC params có thể là true/false, 0/1, hoặc {"value": ..} / {"on": ..}."""
+    if isinstance(params, dict):
+        return bool(params.get("value", params.get("on", True)))
+    return bool(params)
 
 class SerialBridge:
     """Bridge thật qua cổng COM. Cùng giao diện với MockBridge."""
@@ -93,8 +103,9 @@ class Gateway:
         self.write_lock = threading.Lock()
 
         self.connected = False
-        self.buffer: deque = deque(maxlen=5000)        # telemetry chờ gửi bù khi mất kết nối
-        self.soil_min = soil_min_default                 # ngưỡng cho luật tưới cục bộ
+        self.buffer: deque = deque(maxlen=5000)
+        self.th = {"soil_min": soil_min_default, "temp_max": 35.0, "light_min": 20.0}
+        self.load_state()
         self.last_values: dict = {}
         self.last_seq = None
         self.stat_received = 0
@@ -111,15 +122,31 @@ class Gateway:
         self.client.on_message = self.on_message
         self.client.reconnect_delay_set(min_delay=1, max_delay=30)
 
-    # ------------------------------------------------------------ MQTT
+    def load_state(self) -> None:
+        try:
+            data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+            for k in THRESHOLD_KEYS:
+                if isinstance(data.get(k), (int, float)):
+                    self.th[k] = float(data[k])
+            log.info("[STATE] nap nguong tu %s: %s", STATE_FILE.name, self.th)
+        except FileNotFoundError:
+            log.info("[STATE] chua co %s, dung nguong mac dinh %s", STATE_FILE.name, self.th)
+        except (OSError, json.JSONDecodeError) as e:
+            log.warning("[STATE] khong doc duoc %s (%s), dung mac dinh", STATE_FILE.name, e)
+
+    def save_state(self) -> None:
+        tmp = STATE_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.th, indent=2), encoding="utf-8")
+        tmp.replace(STATE_FILE)                          # ghi file tạm rồi đổi tên: không bao giờ hỏng nửa chừng
+
     def on_connect(self, client, userdata, *rest):
         self.connected = True
         log.info("[MQTT] da ket noi %s:%s", self.host, self.port)
         client.subscribe(TOPIC_RPC)
         client.subscribe(TOPIC_ATTR)
         client.subscribe(TOPIC_ATTR_RESP)
-        client.publish(TOPIC_ATTR, json.dumps({"connected_via": "pc-gateway", "gateway_fw": "1.0.0"}))
-        client.publish(TOPIC_ATTR_REQ, json.dumps({"sharedKeys": "soil_min"}))
+        client.publish(TOPIC_ATTR, json.dumps({"connected_via": "pc-gateway", "gateway_fw": "1.1.0"}))
+        client.publish(TOPIC_ATTR_REQ, json.dumps({"sharedKeys": ",".join(THRESHOLD_KEYS)}))
         self.flush_buffer()
 
     def on_disconnect(self, client, userdata, *rest):
@@ -156,33 +183,52 @@ class Gateway:
             self.apply_shared(body)
 
     def apply_shared(self, attrs: dict) -> None:
-        if isinstance(attrs.get("soil_min"), (int, float)):
-            self.soil_min = float(attrs["soil_min"])
-            log.info("[ATTR] soil_min = %.0f (dung cho luat tuoi cuc bo)", self.soil_min)
+        changed = False
+        for k in THRESHOLD_KEYS:
+            v = attrs.get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and float(v) != self.th[k]:
+                self.th[k] = float(v)
+                changed = True
+                log.info("[ATTR] %s = %.1f", k, self.th[k])
+        if changed:
+            self.save_state()
 
     def handle_rpc(self, req_id: str, body: dict) -> None:
         method, params = body.get("method"), body.get("params")
         log.info("[RPC] <- id=%s %s %s", req_id, method, params)
         if method == "setPump":
-            if isinstance(params, dict):
-                on, dur = bool(params.get("on", params.get("value", True))), int(params.get("dur", 20))
-            else:
-                on, dur = bool(params), 20
-            ok = self.send_cmd(on, dur)
+            on = parse_on(params)
+            dur = int(params.get("dur", 20)) if isinstance(params, dict) else 20
+            ok = self.send_cmd(pump=on, dur=dur)
             resp = {"pump": int(on and ok) if on else 0, "ok": ok}
-        elif method == "getPump":
-            resp = bool(self.last_values.get("pump", 0))
+        elif method in ("setFan", "setLamp"):
+            key = "fan" if method == "setFan" else "lamp"
+            on = parse_on(params)
+            ok = self.send_cmd(**{key: on})
+            resp = {key: on if ok else bool(self.last_values.get(key, False)), "ok": ok}
+        elif method in ("getPump", "getFan", "getLamp"):
+            resp = bool(self.last_values.get(method[3:].lower(), 0))
+        elif method == "getState":
+            resp = {k: self.last_values.get(k) for k in ("pump", "fan", "lamp")}
         else:
             resp = {"error": "unknown method"}
         self.client.publish(f"v1/devices/me/rpc/response/{req_id}", json.dumps(resp))
         log.info("[RPC] -> id=%s %s", req_id, json.dumps(resp))
-
     # ------------------------------------------------------------ Bridge
-    def send_cmd(self, on: bool, dur: int, wait_ack: bool = True) -> bool:
-        """Gửi lệnh bơm xuống Bridge. wait_ack=False khi gọi từ vòng lặp chính
-        (chính vòng lặp đó mới đọc được dòng ack, nên không được đứng chờ)."""
+    
+    def send_cmd(self, pump=None, dur: int = 20, fan=None, lamp=None, wait_ack: bool = True) -> bool:
+        """Gửi lệnh xuống Bridge. Chỉ thiết bị nào được truyền giá trị mới bị đổi (còn lại giữ nguyên).
+        wait_ack=False khi gọi từ vòng lặp chính (chính vòng lặp đó mới đọc được dòng ack)."""
+        cmd = {"type": "cmd", "node": 1}
+        if pump is not None:
+            cmd["pump"], cmd["dur"] = int(bool(pump)), int(dur)
+        if fan is not None:
+            cmd["fan"] = int(bool(fan))
+        if lamp is not None:
+            cmd["lamp"] = int(bool(lamp))
+
         self.ack_event.clear()
-        line = json.dumps({"type": "cmd", "node": 1, "pump": int(on), "dur": dur})
+        line = json.dumps(cmd)
         with self.write_lock:
             self.bridge.write_line(line)
         log.info("[BRIDGE] -> %s", line)
@@ -191,6 +237,8 @@ class Gateway:
         if not self.ack_event.wait(ACK_TIMEOUT_SEC):
             log.warning("[BRIDGE] khong nhan duoc ack trong %.0f s", ACK_TIMEOUT_SEC)
             return False
+        if not self.last_ack.get("ok"):
+            log.warning("[BRIDGE] lenh that bai: %s", self.last_ack.get("err", "?"))
         return bool(self.last_ack.get("ok"))
 
     def handle_bridge_line(self, line: str) -> None:
@@ -220,8 +268,11 @@ class Gateway:
             self.last_seq = seq
         self.stat_received += 1
 
-        values = {k: msg.get(k) for k in ("temp", "humi", "soil", "light", "pump", "rssi", "seq")}
+        values = {k: msg.get(k) for k in ("temp", "humi", "soil", "light", "pump", "fan", "lamp", "rssi", "seq")}
         values["sensor_ok"] = msg.get("temp") is not None and msg.get("humi") is not None
+        for k in ("fan", "lamp"):                        # Bridge gửi 0/1 → đổi sang true/false giống Node 3
+            if values.get(k) is not None:
+                values[k] = bool(values[k])
         values = {k: v for k, v in values.items() if v is not None}   # bỏ trường null
         self.last_values = values
         self.publish_tel(values, int(time.time() * 1000))
@@ -230,17 +281,31 @@ class Gateway:
         if not self.connected:
             self.local_rule(values)
 
-    def local_rule(self, values: dict) -> None:
-        """F04: mất Internet thì gateway tự tưới theo soil_min đã nhận gần nhất."""
-        soil, pump = values.get("soil"), values.get("pump", 0)
-        if soil is None or pump or time.time() < self.next_local_pump:
-            return
-        if soil < self.soil_min:
-            log.warning("[LOCAL] mat ket noi CoreIOT, dat %.0f%% < %.0f%% -> tu tuoi %d s",
-                        soil, self.soil_min, LOCAL_PUMP_SEC)
-            self.send_cmd(True, LOCAL_PUMP_SEC, wait_ack=False)
+    def local_rule(self, v: dict) -> None:
+        """F04: mất Internet thì gateway tự điều khiển bơm, quạt, đèn theo ngưỡng đã lưu."""
+        cmd = {}
+        soil, temp, light = v.get("soil"), v.get("temp"), v.get("light")
+        pump, fan, lamp = v.get("pump", 0), v.get("fan", False), v.get("lamp", False)
+
+        if soil is not None and not pump and time.time() >= self.next_local_pump and soil < self.th["soil_min"]:
+            cmd["pump"], cmd["dur"] = True, LOCAL_PUMP_SEC
             self.next_local_pump = time.time() + LOCAL_PUMP_SEC + LOCAL_COOLDOWN_SEC
 
+        if temp is not None:
+            if temp > self.th["temp_max"] and not fan:
+                cmd["fan"] = True
+            elif temp < self.th["temp_max"] - FAN_HYST and fan:
+                cmd["fan"] = False
+
+        if light is not None:
+            if light < self.th["light_min"] and not lamp:
+                cmd["lamp"] = True
+            elif light > self.th["light_min"] + LAMP_HYST and lamp:
+                cmd["lamp"] = False
+
+        if cmd:
+            log.warning("[LOCAL] mat ket noi CoreIOT -> %s (nguong %s)", cmd, self.th)
+            self.send_cmd(**cmd, wait_ack=False)
     # ------------------------------------------------------------ vòng lặp chính
     def run(self) -> None:
         self.client.connect_async(self.host, self.port, keepalive=60)

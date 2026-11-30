@@ -7,7 +7,7 @@
 #include "config.h"
 #include "garden_packet.h"
 
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.1.0"
 
 static const uint8_t BROADCAST_MAC[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 static uint8_t nodeMac[6] = NODE1_MAC;
@@ -37,6 +37,13 @@ String macToStr(const uint8_t *m) {
   return String(b);
 }
 
+// JSON -> OutputCmd: true/1 = ON, false/0 = OFF, không có khóa = KEEP
+uint8_t readOut(JsonVariantConst v) {
+  if (v.is<bool>()) return v.as<bool>() ? OUT_ON : OUT_OFF;
+  if (v.is<int>())  return v.as<int>() != 0 ? OUT_ON : OUT_OFF;
+  return OUT_KEEP;
+}
+
 bool addPeer(const uint8_t *mac) {
   if (esp_now_is_peer_exist(mac)) return true;
   esp_now_peer_info_t peer = {};
@@ -45,6 +52,22 @@ bool addPeer(const uint8_t *mac) {
   peer.encrypt = false;
   return esp_now_add_peer(&peer) == ESP_OK;
 }
+
+#if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(5, 0, 0)
+volatile int8_t lastRssi = 0;
+
+void promiscCb(void *buf, wifi_promiscuous_pkt_type_t type) {
+  if (type != WIFI_PKT_MGMT) return;
+  const wifi_promiscuous_pkt_t *p = (const wifi_promiscuous_pkt_t *)buf;
+  const uint8_t *f = p->payload;                    // f = khung 802.11 thô
+  if (p->rx_ctrl.sig_len < 28) return;
+  if (f[0] != 0xD0) return;                         // không phải Action frame
+  if (f[24] != 0x7F) return;                        // không phải loại Vendor specific
+  if (f[25] != 0x18 || f[26] != 0xFE || f[27] != 0x34) return;  // không phải OUI Espressif
+  if (nodeKnown && memcmp(f + 10, nodeMac, 6) != 0) return;     // addr2 không phải Node 1
+  lastRssi = p->rx_ctrl.rssi;
+}
+#endif
 
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
 void onSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
@@ -61,7 +84,7 @@ void onRecv(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
   int8_t rssi = info->rx_ctrl ? info->rx_ctrl->rssi : 0;
 #else
 void onRecv(const uint8_t *mac, const uint8_t *data, int len) {
-  int8_t rssi = 0;
+  int8_t rssi = lastRssi;
 #endif
   if (len != sizeof(GardenPacket)) return;
   RxItem it;
@@ -94,30 +117,40 @@ void forwardTelemetry(const RxItem &it) {
   putNumberOrNull(d, "light", it.pkt.light);
   d["pump"] = it.pkt.pump;
   d["dur"]  = it.pkt.dur;
+  d["fan"]  = it.pkt.fan;
+  d["lamp"] = it.pkt.lamp;
   if (it.rssi != 0) d["rssi"] = it.rssi;
   serializeJson(d, Serial);
   Serial.println();
 }
 
-bool sendCommand(uint8_t node, bool pump, uint16_t dur) {
+bool sendCommand(uint8_t node, uint8_t pump, uint16_t dur, uint8_t fan, uint8_t lamp) {
   static uint16_t cmdSeq = 0;
   GardenPacket p = {};
   p.type    = PKT_COMMAND;
   p.node_id = node;
   p.seq     = ++cmdSeq;
-  p.pump    = pump ? 1 : 0;
+  p.pump    = pump;
   p.dur     = dur;
+  p.fan     = fan;
+  p.lamp    = lamp;
 
-  const uint8_t *target = nodeKnown ? nodeMac : BROADCAST_MAC;
   bool ok = false;
-  for (int attempt = 0; attempt <= CMD_MAX_RETRIES && !ok; attempt++) {
-    sendDone = false;
-    if (esp_now_send(target, (const uint8_t *)&p, sizeof(p)) == ESP_OK) {
-      uint32_t t0 = millis();
-      while (!sendDone && millis() - t0 < 100) delay(1);
-      ok = sendDone && sendOk;
+  const char *err = nullptr;
+
+  if (!nodeKnown) {
+    err = "node_unknown";
+  } else {
+    for (int attempt = 0; attempt <= CMD_MAX_RETRIES && !ok; attempt++) {
+      sendDone = false;
+      if (esp_now_send(nodeMac, (const uint8_t *)&p, sizeof(p)) == ESP_OK) {
+        uint32_t t0 = millis();
+        while (!sendDone && millis() - t0 < 100) delay(1);
+        ok = sendDone && sendOk;
+      }
+      if (!ok) delay(20);
     }
-    if (!ok) delay(20);
+    if (!ok) err = "no_ack";
   }
 
   JsonDocument a;                                  // báo kết quả cho PC Gateway
@@ -125,6 +158,7 @@ bool sendCommand(uint8_t node, bool pump, uint16_t dur) {
   a["node"] = node;
   a["seq"]  = p.seq;
   a["ok"]   = ok;
+  if (err) a["err"] = err;
   serializeJson(a, Serial);
   Serial.println();
   return ok;
@@ -140,10 +174,12 @@ void processLine(const char *line) {
 
   if (strcmp(type, "cmd") == 0) {
     uint8_t  node = d["node"] | 1;
-    bool     pump = (d["pump"] | 0) != 0;
-    uint16_t dur  = d["dur"]  | 20;
-    Serial.printf("[CMD] -> node %u pump=%d dur=%u\n", node, pump, dur);
-    sendCommand(node, pump, dur);
+    uint8_t  pump = readOut(d["pump"]);
+    uint8_t  fan  = readOut(d["fan"]);
+    uint8_t  lamp = readOut(d["lamp"]);
+    uint16_t dur  = d["dur"] | 20;
+    Serial.printf("[CMD] -> node %u pump=%u fan=%u lamp=%u dur=%u\n", node, pump, fan, lamp, dur);
+    sendCommand(node, pump, dur, fan, lamp);
   } else if (strcmp(type, "ping") == 0) {
     JsonDocument r;
     r["type"]       = "pong";
@@ -180,6 +216,7 @@ void setup() {
   rxQueue = xQueueCreate(16, sizeof(RxItem));
 
   WiFi.mode(WIFI_STA);             // bật radio, KHÔNG kết nối router
+  Serial.printf("[BRIDGE] MAC = %s\n", WiFi.macAddress().c_str());
   WiFi.disconnect();
   esp_wifi_set_channel(ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE);
   Serial.printf("[INFO] MAC Bridge = %s  (dien vao BRIDGE_MAC cua Node 1), kenh = %d\n",
@@ -192,9 +229,15 @@ void setup() {
   }
   esp_now_register_send_cb(onSent);
   esp_now_register_recv_cb(onRecv);
-
-  addPeer(BROADCAST_MAC);                          // để gửi được khi chưa biết MAC Node 1
-  if (!isBroadcastMac(nodeMac)) nodeKnown = addPeer(nodeMac);
+  
+  #if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(5, 0, 0)
+  wifi_promiscuous_filter_t flt = {};
+  flt.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT;   // chỉ nhận khung quản lý, đỡ tốn CPU
+  esp_wifi_set_promiscuous_filter(&flt);
+  esp_wifi_set_promiscuous_rx_cb(&promiscCb);
+  esp_wifi_set_promiscuous(true);
+  Serial.println("[INFO] RSSI qua promiscuous mode (IDF 4.x)");
+  #endif
 
   Serial.println("[INFO] san sang. Thu lenh: {\"type\":\"ping\"}");
 }

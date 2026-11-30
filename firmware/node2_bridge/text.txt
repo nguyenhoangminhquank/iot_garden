@@ -1,0 +1,10 @@
+Reconnecting to COM5     Connected!
+[INFO] === garden-bridge v1.0.0 ===
+[BRIDGE] MAC = A4:CB:8F:F1:32:30
+[INFO] MAC Bridge = A4:CB:8F:F1:32:30  (dien vao BRIDGE_MAC cua Node 1), kenh = 1
+[INFO] san sang. Thu lenh: {"type":"ping"}
+{"type":"ping"}
+{"type":"pong","fw":"1.0.0","mac":"A4:CB:8F:F1:32:30","node_known":false}
+{"type":"cmd","node":1,"pump":1,"dur":5}
+[CMD] -> node 1 pump=1 dur=5
+{"type":"ack","node":1,"seq":1,"ok":true}
