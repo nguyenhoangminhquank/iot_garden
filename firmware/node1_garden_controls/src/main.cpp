@@ -7,8 +7,10 @@
 #include <DHT20.h>
 #include "config.h"
 #include "garden_packet.h"
+#include <Adafruit_NeoPixel.h>
+Adafruit_NeoPixel lamp(4, PIN_LAMP, NEO_GRB + NEO_KHZ800);
 
-#define FW_VERSION "1.1.0"
+#define FW_VERSION "1.2.0"
 
 static uint8_t bridgeMac[6] = BRIDGE_MAC;
 DHT20 dht(&Wire);
@@ -68,11 +70,18 @@ void setPump(bool on, uint16_t durSec) {
   digitalWrite(PIN_PUMP, on ? RELAY_ACTIVE : !RELAY_ACTIVE);
   Serial.printf("[PUMP] %s%s\n", on ? "BAT " : "TAT", on ? (String(durSec) + " s").c_str() : "");
 }
-void applyOutput(uint8_t pin, bool on, uint8_t activeLevel) {
-  digitalWrite(pin, on ? activeLevel : !activeLevel);
+
+void setFan(bool on) {
+  fanOn = on;
+  digitalWrite(PIN_FAN, on ? FAN_ACTIVE : !FAN_ACTIVE);
+  Serial.printf("[FAN]  %s\n", on ? "BAT" : "TAT");
 }
-void setFan(bool on)  { fanOn  = on; applyOutput(PIN_FAN,  on, FAN_ACTIVE);  Serial.printf("[FAN]  %s\n", on ? "BAT" : "TAT"); }
-void setLamp(bool on) { lampOn = on; applyOutput(PIN_LAMP, on, LAMP_ACTIVE); Serial.printf("[LAMP] %s\n", on ? "BAT" : "TAT"); }
+void setLamp(bool on) {
+  lampOn = on;
+  lamp.fill(on ? lamp.Color(255, 0, 180) : 0);
+  lamp.show();
+  Serial.printf("[LAMP] %s\n", on ? "BAT" : "TAT");
+}
 
 uint16_t pumpRemainingSec() {
   if (!pumpOn) return 0;
@@ -149,7 +158,9 @@ void setup() {
 
   pinMode(PIN_PUMP, OUTPUT);
   pinMode(PIN_FAN,  OUTPUT);
-  pinMode(PIN_LAMP, OUTPUT);
+  lamp.begin();
+  lamp.setBrightness(120);
+  lamp.clear(); lamp.show();
   setPump(false, 0);
   setFan(false);
   setLamp(false);

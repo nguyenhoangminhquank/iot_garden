@@ -225,8 +225,12 @@ void setup() {
   delay(1500);
   Serial.printf("\n=== %s v%s ===\n", FW_TITLE, FW_VERSION);
 
-  pinMode(PIN_FAN, OUTPUT);
-  pinMode(PIN_LAMP, OUTPUT);
+  pinMode(PIN_PUMP, OUTPUT);
+  pinMode(PIN_FAN,  OUTPUT);
+  lamp.begin();
+  lamp.setBrightness(120);
+  lamp.clear(); lamp.show();
+  setPump(false, 0);
   setFan(false);
   setLamp(false);
 
