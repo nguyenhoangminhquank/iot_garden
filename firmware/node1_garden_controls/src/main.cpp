@@ -7,14 +7,19 @@
 #include <DHT20.h>
 #include "config.h"
 #include "garden_packet.h"
+#include <Adafruit_NeoPixel.h>
+Adafruit_NeoPixel lamp(4, PIN_LAMP, NEO_GRB + NEO_KHZ800);
 
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.2.0"
 
 static uint8_t bridgeMac[6] = BRIDGE_MAC;
 DHT20 dht(&Wire);
 
 bool     pumpOn    = false;
 uint32_t pumpUntil = 0;
+float lastTemp = NAN, lastHumi = NAN;
+bool     fanOn     = false;
+bool     lampOn    = false;
 uint16_t seq       = 0;
 uint32_t lastSend  = 0;
 uint32_t statSent = 0, statOk = 0, statFail = 0;   // thống kê cho phép đo mất gói
@@ -66,6 +71,18 @@ void setPump(bool on, uint16_t durSec) {
   Serial.printf("[PUMP] %s%s\n", on ? "BAT " : "TAT", on ? (String(durSec) + " s").c_str() : "");
 }
 
+void setFan(bool on) {
+  fanOn = on;
+  digitalWrite(PIN_FAN, on ? FAN_ACTIVE : !FAN_ACTIVE);
+  Serial.printf("[FAN]  %s\n", on ? "BAT" : "TAT");
+}
+void setLamp(bool on) {
+  lampOn = on;
+  lamp.fill(on ? lamp.Color(255, 0, 180) : 0);
+  lamp.show();
+  Serial.printf("[LAMP] %s\n", on ? "BAT" : "TAT");
+}
+
 uint16_t pumpRemainingSec() {
   if (!pumpOn) return 0;
   int32_t left = (int32_t)(pumpUntil - millis());
@@ -110,25 +127,29 @@ void sendTelemetry() {
   p.node_id = NODE_ID;
   p.seq     = ++seq;
 
-  if (dht.read() == DHT20_OK) {
-    p.temp = dht.getTemperature();
-    p.humi = dht.getHumidity();
-  } else {
-    p.temp = NAN;
-    p.humi = NAN;
+   int st = dht.read();
+  if (st == DHT20_OK) {
+    lastTemp = dht.getTemperature();
+    lastHumi = dht.getHumidity();
+  } else if (st != DHT20_ERROR_LASTREAD) {   // lỗi thật mới xóa số đo
+    lastTemp = lastHumi = NAN;
   }
+  p.temp = lastTemp;
+  p.humi = lastHumi;
   p.soil  = readSoilPct();
   p.light = readLightPct();
   p.pump  = pumpOn ? 1 : 0;
   p.dur   = pumpRemainingSec();
+  p.fan   = fanOn  ? 1 : 0;
+  p.lamp  = lampOn ? 1 : 0;
 
   statSent++;
   bool ok = sendPacket(p);
   ok ? statOk++ : statFail++;
-  Serial.printf("[TEL] seq=%u temp=%.1f humi=%.1f soil=%.0f light=%.0f pump=%u -> %s (thanh cong %lu/%lu)\n",
-                p.seq, p.temp, p.humi, p.soil, p.light, p.pump, ok ? "OK" : "MAT GOI",
+  Serial.printf("[TEL] seq=%u temp=%.1f humi=%.1f soil=%.0f light=%.0f pump=%u fan=%u lamp=%u -> %s (thanh cong %lu/%lu)\n",
+                p.seq, p.temp, p.humi, p.soil, p.light, p.pump, p.fan, p.lamp, ok ? "OK" : "MAT GOI",
                 (unsigned long)statOk, (unsigned long)statSent);
-}
+  }
 
 void setup() {
   Serial.begin(115200);
@@ -136,7 +157,13 @@ void setup() {
   Serial.printf("\n=== garden-node1 v%s ===\n", FW_VERSION);
 
   pinMode(PIN_PUMP, OUTPUT);
-  setPump(false, 0); 
+  pinMode(PIN_FAN,  OUTPUT);
+  lamp.begin();
+  lamp.setBrightness(120);
+  lamp.clear(); lamp.show();
+  setPump(false, 0);
+  setFan(false);
+  setLamp(false);
   
   Wire.begin(PIN_SDA, PIN_SCL);
   dht.begin();
@@ -165,11 +192,13 @@ void setup() {
 }
 
 void loop() {
-  if (cmdPending) {
+    if (cmdPending) {
     cmdPending = false;
     GardenPacket c = cmdPacket;
-    Serial.printf("[CMD] <- pump=%u dur=%u s\n", c.pump, c.dur);
-    setPump(c.pump != 0, c.dur);
+    Serial.printf("[CMD] <- pump=%u dur=%u fan=%u lamp=%u  (2 = giu nguyen)\n", c.pump, c.dur, c.fan, c.lamp);
+    if (c.pump != OUT_KEEP) setPump(c.pump == OUT_ON, c.dur);
+    if (c.fan  != OUT_KEEP) setFan (c.fan  == OUT_ON);
+    if (c.lamp != OUT_KEEP) setLamp(c.lamp == OUT_ON);
     sendTelemetry();
     lastSend = millis();
   }
