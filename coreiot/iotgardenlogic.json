@@ -11,13 +11,17 @@
     }
   },
   "metadata": {
-    "version": 13, 
+    "version": 27,
     "firstNodeIndex": 0,
     "nodes": [
       {
         "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
         "name": "getThresholds",
-        "debugSettings": null,
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1797445723579
+        },
         "singletonMode": false,
         "queueName": null,
         "configurationVersion": 1,
@@ -26,19 +30,21 @@
           "fetchTo": "METADATA",
           "clientAttributeNames": [],
           "sharedAttributeNames": [
-            "soil_min"
-          ],
-          "serverAttributeNames": [
+            "soil_min",
             "temp_max",
             "light_min"
+          ],
+          "serverAttributeNames": [
+            "prev_fan",
+            "prev_lamp"
           ],
           "latestTsKeyNames": [],
           "getLatestValueWithTs": false
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 57,
-          "layoutY": 257
+          "layoutX": 52,
+          "layoutY": 244
         }
       },
       {
@@ -47,20 +53,20 @@
         "debugSettings": {
           "failuresEnabled": false,
           "allEnabled": false,
-          "allEnabledUntil": 1794815073080
+          "allEnabledUntil": 1797446444130
         },
         "singletonMode": false,
         "queueName": null,
         "configurationVersion": 0,
         "configuration": {
           "scriptLang": "JS",
-          "jsScript": "var out = [];\r\nvar tempMax = metadata.ss_temp_max != null ? parseFloat(\r\n    metadata.ss_temp_max) : 35;\r\nvar lightMin = metadata.ss_light_min != null ? parseFloat(\r\n    metadata.ss_light_min) : 20;\r\nvar soilMin = metadata.shared_soil_min != null ? parseFloat(\r\n    metadata.shared_soil_min) : 30;\r\n\r\nif (msg.temp != null && msg.fan != null) {\r\n    if (msg.temp > tempMax && msg.fan != true) out.push(\r\n        'fanOn');\r\n    if (msg.temp < tempMax - 3 && msg.fan == true) out.push(\r\n        'fanOff');\r\n}\r\nif (msg.light != null && msg.lamp != null) {\r\n    if (msg.light < lightMin && msg.lamp != true) out.push(\r\n        'lampOn');\r\n    if (msg.light > lightMin + 15 && msg.lamp == true) out.push(\r\n        'lampOff');\r\n}\r\nif (msg.soil != null && msg.pump != null) {\r\n    if (msg.soil < soilMin && msg.pump != 1) out.push(\r\n        'pumpOn');\r\n}\r\nreturn out;",
+          "jsScript": "function isTrue(v) { return v == true || v == 'true'; }\r\nvar FAN_HYST = 1;\r\nvar LAMP_HYST = 5;\r\nvar out = [];\r\n\r\nvar fan      = isTrue(msg.fan);\r\nvar lamp     = isTrue(msg.lamp);\r\nvar prevFan  = isTrue(metadata.ss_prev_fan);\r\nvar prevLamp = isTrue(metadata.ss_prev_lamp);\r\n\r\n// Quat\r\nif (msg.temp != null && metadata.shared_temp_max != null) {\r\n  var tMax = parseFloat(metadata.shared_temp_max);\r\n  if (msg.temp > tMax) {\r\n    if (!fan) out.push('fanOn');\r\n  } else if (msg.temp < tMax - FAN_HYST) {\r\n    if (prevFan && fan) out.push('fanOff');\r\n  }\r\n}\r\n\r\n// Den\r\nif (msg.light != null && metadata.shared_light_min != null) {\r\n  var lMin = parseFloat(metadata.shared_light_min);\r\n  if (msg.light < lMin) {\r\n    if (!lamp) out.push('lampOn');\r\n  } else if (msg.light > lMin + LAMP_HYST) {\r\n    if (prevLamp && lamp) out.push('lampOff');\r\n  }\r\n}\r\n\r\n\r\nif (msg.soil != null && metadata.shared_soil_min != null) {\r\n  if (msg.soil < parseFloat(metadata.shared_soil_min) && !isTrue(msg.pump) && msg.pump != 1) out.push('pumpOn');\r\n}\r\n\r\nreturn out;",
           "tbelScript": "function nextRelation(metadata, msg) {\n    return ['one','nine'];\n}\nif(msgType == 'POST_TELEMETRY_REQUEST') {\n    return ['two'];\n}\nreturn nextRelation(metadata, msg);"
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 53,
-          "layoutY": 438
+          "layoutX": 56,
+          "layoutY": 388
         }
       },
       {
@@ -77,8 +83,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 382,
-          "layoutY": 530
+          "layoutX": 464,
+          "layoutY": 506
         }
       },
       {
@@ -95,8 +101,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 377,
-          "layoutY": 452
+          "layoutX": 467,
+          "layoutY": 417
         }
       },
       {
@@ -113,8 +119,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 423,
-          "layoutY": 290
+          "layoutX": 472,
+          "layoutY": 249
         }
       },
       {
@@ -135,8 +141,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 415,
-          "layoutY": 368
+          "layoutX": 461,
+          "layoutY": 343
         }
       },
       {
@@ -153,8 +159,8 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 451,
-          "layoutY": 613
+          "layoutX": 469,
+          "layoutY": 583
         }
       },
       {
@@ -173,8 +179,56 @@
         },
         "additionalInfo": {
           "description": "",
-          "layoutX": 756,
-          "layoutY": 427
+          "layoutX": 853,
+          "layoutY": 415
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "saveStateAttribute",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1797446444130
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 3,
+        "configuration": {
+          "processingSettings": {
+            "type": "ON_EVERY_MESSAGE"
+          },
+          "scope": "SERVER_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 716,
+          "layoutY": 162
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "saveState",
+        "debugSettings": {
+          "failuresEnabled": false,
+          "allEnabled": false,
+          "allEnabledUntil": 1797446444130
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "function isTrue(v) { return v == true || v == 'true'; }\r\nvar FAN_HYST = 1;\r\nvar LAMP_HYST = 5;\r\n\r\nvar prevFan  = isTrue(metadata.ss_prev_fan);\r\nvar prevLamp = isTrue(metadata.ss_prev_lamp);\r\n\r\nif (msg.temp != null && metadata.shared_temp_max != null) {\r\n  var tMax = parseFloat(metadata.shared_temp_max);\r\n  if (msg.temp > tMax) prevFan = true;\r\n  else if (msg.temp < tMax - FAN_HYST) prevFan = false;\r\n}\r\n\r\nif (msg.light != null && metadata.shared_light_min != null) {\r\n  var lMin = parseFloat(metadata.shared_light_min);\r\n  if (msg.light < lMin) prevLamp = true;\r\n  else if (msg.light > lMin + LAMP_HYST) prevLamp = false;\r\n}\r\n\r\nreturn { msg: { prev_fan: prevFan, prev_lamp: prevLamp },\r\n         metadata: metadata,\r\n         msgType: 'POST_ATTRIBUTES_REQUEST' };",
+          "tbelScript": "return {msg: msg, metadata: metadata, msgType: msgType};"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 401,
+          "layoutY": 163
         }
       }
     ],
@@ -182,6 +236,11 @@
       {
         "fromIndex": 0,
         "toIndex": 1,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 9,
         "type": "Success"
       },
       {
@@ -232,6 +291,11 @@
       {
         "fromIndex": 6,
         "toIndex": 7,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 8,
         "type": "Success"
       }
     ],
