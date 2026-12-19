@@ -1,9 +1,8 @@
 #pragma once
 #include <Arduino.h>
 
-#define FW_VERSION "1.3.0" // 1.2.0 = thêm OTA qua CoreIOT
+#define FW_VERSION "1.4.14" 
 
-// Trạng thái dùng chung giữa main.cpp (MQTT, cảm biến) và web.cpp (HTTP)
 struct AppState {
   float    temp      = NAN;
   float    humi      = NAN;

@@ -32,11 +32,11 @@ TOPIC_ATTR_RESP = "v1/devices/me/attributes/response/+"
 TOPIC_RPC = "v1/devices/me/rpc/request/+"
 
 LOCAL_PUMP_SEC = 20        # mỗi lượt tưới cục bộ
-LOCAL_COOLDOWN_SEC = 60    # nghỉ giữa hai lượt tưới cục bộ để đất kịp ngấm
+LOCAL_COOLDOWN_SEC = 20    # nghỉ giữa hai lượt tưới cục bộ để đất kịp ngấm
 ACK_TIMEOUT_SEC = 2.0      # chờ Bridge xác nhận lệnh
 
-FAN_HYST = 3.0
-LAMP_HYST = 15.0
+FAN_HYST = 1.0
+LAMP_HYST = 5.0
 STATE_FILE = ROOT / "gateway" / "state.json"
 THRESHOLD_KEYS = ("soil_min", "temp_max", "light_min")
 
