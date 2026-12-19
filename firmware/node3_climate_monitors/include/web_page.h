@@ -45,7 +45,7 @@ static const char WEB_PAGE[] PROGMEM = R"rawliteral(
     <div class="card"><div class="label">Độ ẩm không khí</div><div class="value"><span id="humi">--</span> <span class="unit">%</span></div></div>
     <div class="card"><div class="label">Ánh sáng</div><div class="value"><span id="light">--</span> <span class="unit">%</span></div></div>
     <div class="card"><div class="label">Độ ẩm đất (Node 1)</div><div class="value"><span id="soil">--</span> <span class="unit">%</span></div></div>
-    </div>
+  </div>
 
   <div class="card">
     <div class="row">
@@ -56,7 +56,7 @@ static const char WEB_PAGE[] PROGMEM = R"rawliteral(
       <div><b>Đèn</b><div class="label">Tự bật khi ánh sáng &lt; <span id="lmin">--</span> %</div></div>
       <button id="btnLamp" onclick="toggle('lamp')">--</button>
     </div>
-        <div class="row">
+    <div class="row">
       <div><b>Bơm (Node 1)</b><div class="label">Tự tưới khi đất &lt; <span id="smin">--</span> %</div></div>
       <button id="btnPump" onclick="togglePump()">--</button>
     </div>
@@ -132,10 +132,11 @@ async function post(url) {
     else banner('bad', 'Lệnh bị từ chối (mã ' + r.status + ').');
   } catch (e) {
     banner('bad', 'Không gửi được lệnh tới Node 3.');
-    } finally {
+  } finally {
     btns.forEach(b => b.disabled = false);
     $('btnPump').disabled = !state.mqtt;
   }
+}
 
 function toggle(dev)  { post('/api/' + dev + '?on=' + (state[dev] ? 0 : 1)); }
 function togglePump() { post('/api/pump?on=' + (state.n1_pump ? 0 : 1)); }

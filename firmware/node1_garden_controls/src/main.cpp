@@ -97,7 +97,7 @@ int readAnalogAvg(uint8_t pin) {
 
 float readSoilPct() {
   int raw = readAnalogAvg(PIN_SOIL);
-  float pct = (float)(SOIL_RAW_DRY - raw) * 100.0f / (float)(SOIL_RAW_DRY - SOIL_RAW_WET);
+  float pct = (float)(raw - SOIL_RAW_DRY) * 100.0f / (float)(SOIL_RAW_WET - SOIL_RAW_DRY);
   return constrain(pct, 0.0f, 100.0f);
 }
 
@@ -122,6 +122,8 @@ bool sendPacket(const GardenPacket &p) {
 }
 
 void sendTelemetry() {
+  //Serial.printf("[SOIL] raw=%d\n", readAnalogAvg(PIN_SOIL)); 
+  //Serial.printf("[SOIL] GPIO2=%d GPIO3=%d\n", analogRead(2), analogRead(3));
   GardenPacket p = {};
   p.type    = PKT_TELEMETRY;
   p.node_id = NODE_ID;
