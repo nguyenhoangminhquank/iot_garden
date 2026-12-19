@@ -95,7 +95,7 @@
                 "value": null,
                 "predicate": {
                   "type": "NUMERIC",
-                  "operation": "GREATER",
+                  "operation": "GREATER_OR_EQUAL",
                   "value": {
                     "defaultValue": 25,
                     "userValue": null,
@@ -119,13 +119,12 @@
         },
         "propagate": false,
         "propagateToOwner": false,
-        "propagateToOwnerHierarchy": false,
         "propagateToTenant": false,
         "propagateRelationTypes": null
       },
       {
         "id": "aa7f7753-dcd8-2c62-9296-80d8e67b2e41",
-        "alarmType": "dangerousSoil",
+        "alarmType": "dangerousSoilDry",
         "createRules": {
           "CRITICAL": {
             "condition": {
@@ -146,7 +145,25 @@
                       "dynamicValue": null
                     }
                   }
-                },
+                }
+              ],
+              "spec": {
+                "type": "DURATION",
+                "unit": "MINUTES",
+                "predicate": {
+                  "defaultValue": 1,
+                  "userValue": null,
+                  "dynamicValue": null
+                }
+              }
+            },
+            "schedule": null,
+            "alarmDetails": null,
+            "dashboardId": null
+          },
+          "MAJOR": {
+            "condition": {
+              "condition": [
                 {
                   "key": {
                     "type": "TIME_SERIES",
@@ -166,13 +183,7 @@
                 }
               ],
               "spec": {
-                "type": "DURATION",
-                "unit": "MINUTES",
-                "predicate": {
-                  "defaultValue": 1,
-                  "userValue": null,
-                  "dynamicValue": null
-                }
+                "type": "SIMPLE"
               }
             },
             "schedule": null,
@@ -192,9 +203,9 @@
                 "value": null,
                 "predicate": {
                   "type": "NUMERIC",
-                  "operation": "LESS",
+                  "operation": "GREATER",
                   "value": {
-                    "defaultValue": 40,
+                    "defaultValue": 15,
                     "userValue": null,
                     "dynamicValue": null
                   }
@@ -209,9 +220,9 @@
                 "value": null,
                 "predicate": {
                   "type": "NUMERIC",
-                  "operation": "GREATER",
+                  "operation": "LESS",
                   "value": {
-                    "defaultValue": 15,
+                    "defaultValue": 40,
                     "userValue": null,
                     "dynamicValue": null
                   }
@@ -228,7 +239,6 @@
         },
         "propagate": false,
         "propagateToOwner": false,
-        "propagateToOwnerHierarchy": false,
         "propagateToTenant": false,
         "propagateRelationTypes": null
       },
@@ -303,7 +313,6 @@
         },
         "propagate": false,
         "propagateToOwner": false,
-        "propagateToOwnerHierarchy": false,
         "propagateToTenant": false,
         "propagateRelationTypes": null
       },
@@ -311,13 +320,13 @@
         "id": "f7e1d92d-b151-2b7a-31fd-dd1a336386e1",
         "alarmType": "lostConnection",
         "createRules": {
-          "WARNING": {
+          "MAJOR": {
             "condition": {
               "condition": [
                 {
                   "key": {
                     "type": "ATTRIBUTE",
-                    "key": "inactivityTimeout"
+                    "key": "active"
                   },
                   "valueType": "BOOLEAN",
                   "value": null,
@@ -333,13 +342,7 @@
                 }
               ],
               "spec": {
-                "type": "DURATION",
-                "unit": "MINUTES",
-                "predicate": {
-                  "defaultValue": 1,
-                  "userValue": null,
-                  "dynamicValue": null
-                }
+                "type": "SIMPLE"
               }
             },
             "schedule": null,
@@ -353,7 +356,7 @@
               {
                 "key": {
                   "type": "ATTRIBUTE",
-                  "key": "inactivityTimeout"
+                  "key": "active"
                 },
                 "valueType": "BOOLEAN",
                 "value": null,
@@ -378,7 +381,294 @@
         },
         "propagate": false,
         "propagateToOwner": false,
-        "propagateToOwnerHierarchy": false,
+        "propagateToTenant": false,
+        "propagateRelationTypes": null
+      },
+      {
+        "id": "9d2df422-1d89-8792-0779-820d6f3bf1d7",
+        "alarmType": "dangerousTemperature",
+        "createRules": {
+          "CRITICAL": {
+            "condition": {
+              "condition": [
+                {
+                  "key": {
+                    "type": "TIME_SERIES",
+                    "key": "temp"
+                  },
+                  "valueType": "NUMERIC",
+                  "value": null,
+                  "predicate": {
+                    "type": "NUMERIC",
+                    "operation": "GREATER_OR_EQUAL",
+                    "value": {
+                      "defaultValue": 40,
+                      "userValue": null,
+                      "dynamicValue": null
+                    }
+                  }
+                }
+              ],
+              "spec": {
+                "type": "DURATION",
+                "unit": "MINUTES",
+                "predicate": {
+                  "defaultValue": 10,
+                  "userValue": null,
+                  "dynamicValue": null
+                }
+              }
+            },
+            "schedule": null,
+            "alarmDetails": null,
+            "dashboardId": null
+          },
+          "MAJOR": {
+            "condition": {
+              "condition": [
+                {
+                  "key": {
+                    "type": "TIME_SERIES",
+                    "key": "temp"
+                  },
+                  "valueType": "NUMERIC",
+                  "value": null,
+                  "predicate": {
+                    "type": "NUMERIC",
+                    "operation": "LESS_OR_EQUAL",
+                    "value": {
+                      "defaultValue": 10,
+                      "userValue": null,
+                      "dynamicValue": null
+                    }
+                  }
+                }
+              ],
+              "spec": {
+                "type": "SIMPLE"
+              }
+            },
+            "schedule": null,
+            "alarmDetails": null,
+            "dashboardId": null
+          }
+        },
+        "clearRule": {
+          "condition": {
+            "condition": [
+              {
+                "key": {
+                  "type": "TIME_SERIES",
+                  "key": "temp"
+                },
+                "valueType": "NUMERIC",
+                "value": null,
+                "predicate": {
+                  "type": "NUMERIC",
+                  "operation": "GREATER",
+                  "value": {
+                    "defaultValue": 15,
+                    "userValue": null,
+                    "dynamicValue": null
+                  }
+                }
+              },
+              {
+                "key": {
+                  "type": "TIME_SERIES",
+                  "key": "temp"
+                },
+                "valueType": "NUMERIC",
+                "value": null,
+                "predicate": {
+                  "type": "NUMERIC",
+                  "operation": "LESS",
+                  "value": {
+                    "defaultValue": 38,
+                    "userValue": null,
+                    "dynamicValue": null
+                  }
+                }
+              }
+            ],
+            "spec": {
+              "type": "SIMPLE"
+            }
+          },
+          "schedule": null,
+          "alarmDetails": null,
+          "dashboardId": null
+        },
+        "propagate": false,
+        "propagateToOwner": false,
+        "propagateToTenant": false,
+        "propagateRelationTypes": null
+      },
+      {
+        "id": "8892e741-7359-88ce-7d37-41213584509a",
+        "alarmType": "highTemperature",
+        "createRules": {
+          "MAJOR": {
+            "condition": {
+              "condition": [
+                {
+                  "key": {
+                    "type": "TIME_SERIES",
+                    "key": "temp"
+                  },
+                  "valueType": "NUMERIC",
+                  "value": null,
+                  "predicate": {
+                    "type": "NUMERIC",
+                    "operation": "GREATER",
+                    "value": {
+                      "defaultValue": 0,
+                      "userValue": null,
+                      "dynamicValue": {
+                        "sourceType": "CURRENT_DEVICE",
+                        "sourceAttribute": "temp_max",
+                        "inherit": false,
+                        "resolvedValue": null
+                      }
+                    }
+                  }
+                }
+              ],
+              "spec": {
+                "type": "DURATION",
+                "unit": "MINUTES",
+                "predicate": {
+                  "defaultValue": 1,
+                  "userValue": null,
+                  "dynamicValue": null
+                }
+              }
+            },
+            "schedule": null,
+            "alarmDetails": null,
+            "dashboardId": null
+          }
+        },
+        "clearRule": {
+          "condition": {
+            "condition": [
+              {
+                "key": {
+                  "type": "TIME_SERIES",
+                  "key": "temp"
+                },
+                "valueType": "NUMERIC",
+                "value": null,
+                "predicate": {
+                  "type": "NUMERIC",
+                  "operation": "LESS_OR_EQUAL",
+                  "value": {
+                    "defaultValue": 0,
+                    "userValue": null,
+                    "dynamicValue": {
+                      "sourceType": "CURRENT_DEVICE",
+                      "sourceAttribute": "temp_max",
+                      "inherit": false,
+                      "resolvedValue": null
+                    }
+                  }
+                }
+              }
+            ],
+            "spec": {
+              "type": "SIMPLE"
+            }
+          },
+          "schedule": null,
+          "alarmDetails": null,
+          "dashboardId": null
+        },
+        "propagate": false,
+        "propagateToOwner": false,
+        "propagateToTenant": false,
+        "propagateRelationTypes": null
+      },
+      {
+        "id": "98b27b68-08b2-aff2-b4d9-4f1bc7083f89",
+        "alarmType": "lowLight",
+        "createRules": {
+          "MAJOR": {
+            "condition": {
+              "condition": [
+                {
+                  "key": {
+                    "type": "TIME_SERIES",
+                    "key": "light"
+                  },
+                  "valueType": "NUMERIC",
+                  "value": null,
+                  "predicate": {
+                    "type": "NUMERIC",
+                    "operation": "LESS",
+                    "value": {
+                      "defaultValue": 0,
+                      "userValue": null,
+                      "dynamicValue": {
+                        "sourceType": "CURRENT_DEVICE",
+                        "sourceAttribute": "light_min",
+                        "inherit": false,
+                        "resolvedValue": null
+                      }
+                    }
+                  }
+                }
+              ],
+              "spec": {
+                "type": "DURATION",
+                "unit": "MINUTES",
+                "predicate": {
+                  "defaultValue": 1,
+                  "userValue": null,
+                  "dynamicValue": null
+                }
+              }
+            },
+            "schedule": null,
+            "alarmDetails": null,
+            "dashboardId": null
+          }
+        },
+        "clearRule": {
+          "condition": {
+            "condition": [
+              {
+                "key": {
+                  "type": "TIME_SERIES",
+                  "key": "light"
+                },
+                "valueType": "NUMERIC",
+                "value": null,
+                "predicate": {
+                  "type": "NUMERIC",
+                  "operation": "GREATER_OR_EQUAL",
+                  "value": {
+                    "defaultValue": 0,
+                    "userValue": null,
+                    "dynamicValue": {
+                      "sourceType": "CURRENT_DEVICE",
+                      "sourceAttribute": "light_min",
+                      "inherit": false,
+                      "resolvedValue": null
+                    }
+                  }
+                }
+              }
+            ],
+            "spec": {
+              "type": "SIMPLE"
+            }
+          },
+          "schedule": null,
+          "alarmDetails": null,
+          "dashboardId": null
+        },
+        "propagate": false,
+        "propagateToOwner": false,
         "propagateToTenant": false,
         "propagateRelationTypes": null
       }

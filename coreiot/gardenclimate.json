@@ -9,7 +9,10 @@
   "defaultDashboardId": null,
   "defaultQueueName": null,
   "provisionDeviceKey": null,
-  "firmwareId": null,
+  "firmwareId": {
+    "entityType": "OTA_PACKAGE",
+    "id": "57200b50-fbbb-11f1-a16f-f7ceb5b36005"
+  },
   "softwareId": null,
   "defaultEdgeRuleChainId": null,
   "default": false,
@@ -54,7 +57,7 @@
                   "value": null,
                   "predicate": {
                     "type": "NUMERIC",
-                    "operation": "GREATER_OR_EQUAL",
+                    "operation": "GREATER",
                     "value": {
                       "defaultValue": 38,
                       "userValue": null,
@@ -95,7 +98,7 @@
                 "value": null,
                 "predicate": {
                   "type": "NUMERIC",
-                  "operation": "LESS",
+                  "operation": "LESS_OR_EQUAL",
                   "value": {
                     "defaultValue": 36,
                     "userValue": null,
@@ -119,7 +122,6 @@
         },
         "propagate": false,
         "propagateToOwner": false,
-        "propagateToOwnerHierarchy": false,
         "propagateToTenant": false,
         "propagateRelationTypes": null
       },
@@ -192,9 +194,9 @@
                 "value": null,
                 "predicate": {
                   "type": "NUMERIC",
-                  "operation": "LESS",
+                  "operation": "GREATER",
                   "value": {
-                    "defaultValue": 38,
+                    "defaultValue": 15,
                     "userValue": null,
                     "dynamicValue": null
                   }
@@ -209,9 +211,9 @@
                 "value": null,
                 "predicate": {
                   "type": "NUMERIC",
-                  "operation": "GREATER",
+                  "operation": "LESS",
                   "value": {
-                    "defaultValue": 15,
+                    "defaultValue": 38,
                     "userValue": null,
                     "dynamicValue": null
                   }
@@ -228,7 +230,6 @@
         },
         "propagate": false,
         "propagateToOwner": false,
-        "propagateToOwnerHierarchy": false,
         "propagateToTenant": false,
         "propagateRelationTypes": null
       },
@@ -303,7 +304,6 @@
         },
         "propagate": false,
         "propagateToOwner": false,
-        "propagateToOwnerHierarchy": false,
         "propagateToTenant": false,
         "propagateRelationTypes": null
       },
@@ -311,7 +311,7 @@
         "id": "dec54587-4813-a72b-6c37-db1328a6d626",
         "alarmType": "sensorError",
         "createRules": {
-          "CRITICAL": {
+          "MAJOR": {
             "condition": {
               "condition": [
                 {
@@ -378,7 +378,6 @@
         },
         "propagate": false,
         "propagateToOwner": false,
-        "propagateToOwnerHierarchy": false,
         "propagateToTenant": false,
         "propagateRelationTypes": null
       },
@@ -392,7 +391,7 @@
                 {
                   "key": {
                     "type": "ATTRIBUTE",
-                    "key": "inactivityTimeout"
+                    "key": "active"
                   },
                   "valueType": "BOOLEAN",
                   "value": null,
@@ -422,7 +421,7 @@
               {
                 "key": {
                   "type": "ATTRIBUTE",
-                  "key": "inactivityTimeout"
+                  "key": "active"
                 },
                 "valueType": "BOOLEAN",
                 "value": null,
@@ -447,7 +446,90 @@
         },
         "propagate": false,
         "propagateToOwner": false,
-        "propagateToOwnerHierarchy": false,
+        "propagateToTenant": false,
+        "propagateRelationTypes": null
+      },
+      {
+        "id": "9115ac7e-d690-0448-734c-5d304534e648",
+        "alarmType": "lowLight",
+        "createRules": {
+          "MAJOR": {
+            "condition": {
+              "condition": [
+                {
+                  "key": {
+                    "type": "TIME_SERIES",
+                    "key": "light"
+                  },
+                  "valueType": "NUMERIC",
+                  "value": null,
+                  "predicate": {
+                    "type": "NUMERIC",
+                    "operation": "LESS",
+                    "value": {
+                      "defaultValue": 0,
+                      "userValue": null,
+                      "dynamicValue": {
+                        "sourceType": "CURRENT_DEVICE",
+                        "sourceAttribute": "light_min",
+                        "inherit": false,
+                        "resolvedValue": null
+                      }
+                    }
+                  }
+                }
+              ],
+              "spec": {
+                "type": "DURATION",
+                "unit": "MINUTES",
+                "predicate": {
+                  "defaultValue": 1,
+                  "userValue": null,
+                  "dynamicValue": null
+                }
+              }
+            },
+            "schedule": null,
+            "alarmDetails": null,
+            "dashboardId": null
+          }
+        },
+        "clearRule": {
+          "condition": {
+            "condition": [
+              {
+                "key": {
+                  "type": "TIME_SERIES",
+                  "key": "light"
+                },
+                "valueType": "NUMERIC",
+                "value": null,
+                "predicate": {
+                  "type": "NUMERIC",
+                  "operation": "GREATER_OR_EQUAL",
+                  "value": {
+                    "defaultValue": 0,
+                    "userValue": null,
+                    "dynamicValue": {
+                      "sourceType": "CURRENT_DEVICE",
+                      "sourceAttribute": "light_min",
+                      "inherit": false,
+                      "resolvedValue": null
+                    }
+                  }
+                }
+              }
+            ],
+            "spec": {
+              "type": "SIMPLE"
+            }
+          },
+          "schedule": null,
+          "alarmDetails": null,
+          "dashboardId": null
+        },
+        "propagate": false,
+        "propagateToOwner": false,
         "propagateToTenant": false,
         "propagateRelationTypes": null
       }
